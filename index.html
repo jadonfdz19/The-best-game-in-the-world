@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Snake Ultimate 🐍</title>
+<style>
+  body {
+    margin: 0;
+    background: #0f172a;
+    color: #fff;
+    font-family: Arial;
+    text-align: center;
+  }
+  h1 { margin-top: 10px; }
+  canvas {
+    background: #020617;
+    margin-top: 10px;
+    border: 2px solid #38bdf8;
+    box-shadow: 0 0 20px #38bdf8;
+  }
+  button {
+    margin: 5px;
+    padding: 8px 15px;
+    font-size: 16px;
+  }
+  select {
+    margin: 5px;
+    padding: 5px;
+  }
+</style>
+</head>
+<body>
+
+<h1>Snake Ultimate 🐍</h1>
+<p>Score: <span id="score">0</span> | High Score: <span id="highScore">0</span></p>
+<button onclick="togglePause()">Pause / Resume</button>
+<select id="themeSelect" onchange="changeTheme()">
+  <option value="neon">Neon</option>
+  <option value="retro">Retro</option>
+  <option value="classic">Classic</option>
+</select>
+
+<canvas id="gameCanvas" width="400" height="400"></canvas>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+const box = 20;
+let snake, direction, food, score, speed, game, paused = false;
+let aiSnake;
+let theme = "neon";
+
+// Sounds
+const eatSound = new Audio("https://www.soundjay.com/button/sounds/button-16.mp3");
+
+// High score
+let highScore = localStorage.getItem("snakeHighScore") || 0;
+document.getElementById("highScore").textContent = highScore;
+
+// Initialize
+function init() {
+  snake = [{ x: 200, y: 200 }];
+  direction = "RIGHT";
+  food = randomFood();
+  score = 0;
+  speed = 150;
+  paused = false;
+  aiSnake = [{ x: 0, y: 0 }];
+  document.getElementById("score").textContent = score;
+
+  clearInterval(game);
+  game = setInterval(draw, speed);
+}
+init();
+
+function randomFood() {
+  return {
+    x: Math.floor(Math.random() * 20) * box,
+    y: Math.floor(Math.random() * 20) * box
+  };
+}
+
+// Keyboard
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowUp" && direction !== "DOWN") direction = "UP";
+  if (e.key === "ArrowDown" && direction !== "UP") direction = "DOWN";
+  if (e.key === "ArrowLeft" && direction !== "RIGHT") direction = "LEFT";
+  if (e.key === "ArrowRight" && direction !== "LEFT") direction = "RIGHT";
+});
+
+// Touch controls
+let startX, startY;
+canvas.addEventListener("touchstart", e => { startX = e.touches[0].clientX; startY = e.touches[0].clientY; });
+canvas.addEventListener("touchend", e => {
+  let dx = e.changedTouches[0].clientX - startX;
+  let dy = e.changedTouches[0].clientY - startY;
+  if (Math.abs(dx) > Math.abs(dy)) {
+    if (dx > 0 && direction !== "LEFT") direction = "RIGHT";
+    else if (dx < 0 && direction !== "RIGHT") direction = "LEFT";
+  } else {
+    if (dy > 0 && direction !== "UP") direction = "DOWN";
+    else if (dy < 0 && direction !== "DOWN") direction = "UP";
+  }
+});
+// Theme change
+function changeTheme() {
+  theme = document.getElementById("themeSelect").value;
+}
+
+// Draw grid
+function drawGrid() {
+  ctx.strokeStyle = theme === "retro" ? "#facc15" : "#1e293b";
+  for (let i = 0; i < 400; i += box) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, 400);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, i);
+    ctx.lineTo(400, i);
+    ctx.stroke();
+  }
+}
+
+// AI Snake logic (simple greedy)
+function moveAISnake() {
+  let head = { ...aiSnake[0] };
+  if (food.x > head.x && head.x + box < 400) head.x += box;
+  else if (food.x < head.x && head.x - box >= 0) head.x -= box;
+  else if (food.y > head.y && head.y + box < 400) head.y += box;
+ else if (food.y < head.y && head.y - box >= 0) head.y -= box;
+  aiSnake.unshift(head);
+  if (!(head.x === food.x && head.y === food.y)) aiSnake.pop();
+}
+
+// Draw everything
+function draw() {
+  if (paused) return;
+
+  ctx.fillStyle = theme === "classic" ? "#fff" : "#020617";
+  ctx.fillRect(0, 0, 400, 400);
+
+  drawGrid();
+
+  // Player snake
+  snake.forEach((part, i) => {
+    ctx.fillStyle = theme === "neon" ? (i===0 ? "#22c55e" : "#4ade80") : (theme === "retro" ? "#f59e0b" : "#000");
+    ctx.shadowColor = ctx.fillStyle;
+    ctx.shadowBlur = theme === "neon" ? 10 : 0;
+    ctx.fillRect(part.x, part.y, box, box);
+ });
+
+  // AI Snake
+  aiSnake.forEach((part,i) => {
+    ctx.fillStyle = theme === "neon" ? (i===0 ? "#f43f5e" : "#f87171") : (theme === "retro" ? "#dc2626" : "#555");
+    ctx.fillRect(part.x, part.y, box, box);
+  });
+
+  // Food
+  ctx.fillStyle = theme === "neon" ? "#f43f5e" : theme === "retro" ? "#22d3ee" : "#000";
+  ctx.shadowColor = ctx.fillStyle;
+  ctx.shadowBlur = theme === "neon" ? 10 : 0;
+  ctx.fillRect(food.x, food.y, box, box);
+  ctx.shadowBlur = 0;
+
+  // Move player snake
+  let head = { ...snake[0] };
+  if (direction === "UP") head.y -= box;
+  if (direction === "DOWN") head.y += box;
+  if (direction === "LEFT") head.x -= box;
+  if (direction === "RIGHT") head.x += box;
+
+  // Collision
+  if (head.x < 0 || head.y < 0 || head.x >= 400 || head.y >= 400 ||
+      snake.some(p => p.x === head.x && p.y === head.y) ||
+      aiSnake.some(p => p.x === head.x && p.y === head.y)) {
+    clearInterval(game);
+    alert("💀 Game Over! Score: " + score);
+    if(score > highScore) {
+      highScore = score;
+      localStorage.setItem("snakeHighScore", highScore);
+      document.getElementById("highScore").textContent = highScore;
+    }
+    init();
+    return;
+  }
+
+  snake.unshift(head);
+
+  // Eat food
+  if (head.x === food.x && head.y === food.y) {
+    score++;
+    eatSound.play();
+    document.getElementById("score").textContent = score;
+    food = randomFood();
+    if (speed > 60) { speed -= 5; clearInterval(game); game = setInterval(draw, speed); }
+  } else snake.pop();
+
+  // Move AI snake
+  moveAISnake();
+}
+
+// Pause
+function togglePause() { paused = !paused; }
+
+</script>
+
+</body>
+</html>
